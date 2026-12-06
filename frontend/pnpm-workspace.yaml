@@ -1,0 +1,3 @@
+minimumReleaseAgeExclude:
+  - '@kobalte/core@2.0.0-alpha.5'
+  - '@kobalte/utils@2.0.0-alpha.2'

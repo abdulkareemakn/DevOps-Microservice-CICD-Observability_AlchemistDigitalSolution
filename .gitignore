@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[oc]
+.venv/
+*.egg-info/
+.pytest_cache/
+
+# Node
+node_modules/
+dist/
+.vite/
+coverage/
+*.log
+
+# Local config and data
+.env
+*.db
+backups/
+
+# Editors / OS
+.DS_Store
+
+.deploy/

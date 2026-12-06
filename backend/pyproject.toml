@@ -1,0 +1,31 @@
+[project]
+name = "library-loan-api"
+version = "0.1.0"
+description = "Library loan management API"
+readme = "README.md"
+authors = [
+    { name = "Abdul Kareem", email = "abdulkareemakn@proton.me" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "aiosqlite>=0.22.1",
+    "fastapi[standard-no-fastapi-cloud-cli]>=0.162.7",
+    "prometheus-fastapi-instrumentator>=8.1.0",
+    "psycopg[binary]>=3.2",
+    "pydantic-settings>=2.16.3",
+    "redis>=6",
+    "sqlalchemy[asyncio]>=2.1.8",
+]
+
+[tool.fastapi]
+entrypoint = "main:app"
+
+[dependency-groups]
+dev = [
+    "fakeredis>=2.41.0",
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

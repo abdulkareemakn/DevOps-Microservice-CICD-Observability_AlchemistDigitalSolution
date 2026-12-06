@@ -1,0 +1,140 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  TRIVY_IMAGE: aquasec/trivy:0.76.2
+
+jobs:
+  lint-test-scan:
+    name: Lint, test & security scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Validate compose file
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+
+      - name: Validate Prometheus config
+        run: docker run --rm -v "$PWD/monitoring/prometheus:/cfg:ro" --entrypoint promtool prom/prometheus:v3.16.0 check config /cfg/prometheus.yml
+
+      - name: Lint Dockerfiles
+        run: |
+          for f in backend/Dockerfile frontend/Dockerfile nginx/Dockerfile; do
+            echo "::group::$f"
+            docker run --rm -i hadolint/hadolint:v2.14.0 hadolint - < "$f"
+            echo "::endgroup::"
+          done
+
+      - name: Lint shell scripts
+        run: docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:v0.11.0 scripts/*.sh
+
+      - uses: astral-sh/setup-uv@v10.4.0
+
+      - name: Lint backend
+        working-directory: backend
+        run: uvx ruff check .
+
+      - name: Run backend tests
+        working-directory: backend
+        run: uv sync --locked && uv run pytest -q
+
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: frontend/package.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Typecheck and audit frontend
+        working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm typecheck
+          pnpm audit --prod --audit-level critical
+
+      - name: Trivy filesystem scan (dependencies, secrets, misconfig)
+        run: |
+          docker run --rm -v "$PWD:/src" "$TRIVY_IMAGE" fs \
+            --scanners vuln,secret,misconfig \
+            --severity CRITICAL --ignore-unfixed --exit-code 1 \
+            --skip-dirs /src/frontend/node_modules \
+            /src
+
+  build-push:
+    name: Build, smoke test & push images
+    needs: lint-test-scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set image names
+        run: |
+          echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/library-loan" >> "$GITHUB_ENV"
+          echo "IMAGE_TAG=${GITHUB_SHA}" >> "$GITHUB_ENV"
+          cp .env.example .env
+          echo "COMPOSE_PROFILES=" >> .env
+
+      - name: Build images
+        run: docker compose build
+
+      - name: Start stack
+        run: docker compose up -d --no-build --wait --wait-timeout 180
+
+      - name: Smoke test endpoints
+        run: |
+          curl -fsS http://localhost/api/health | tee /dev/stderr | grep -q '"status":"ok"'
+          curl -fsS http://localhost/api/books > /dev/null
+          curl -fsS http://localhost/ | grep -q '<div id="app">'
+          curl -fsSI http://localhost/ | grep -qi '^x-frame-options: DENY'
+
+      - name: Check auth rate limit
+        run: |
+          codes=$(for i in $(seq 1 10); do curl -s -o /dev/null -w '%{http_code}\n' http://localhost/api/auth/login; done)
+          echo "$codes" | sort | uniq -c
+          echo "$codes" | grep -q 429
+
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose ps && docker compose logs --tail 50
+
+      - name: Trivy image scan
+        run: |
+          for svc in frontend api proxy; do
+            echo "::group::$svc"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" image \
+              --severity CRITICAL --ignore-unfixed --exit-code 1 \
+              "$IMAGE_PREFIX-$svc:$IMAGE_TAG"
+            echo "::endgroup::"
+          done
+
+      - name: Push images to GHCR
+        if: github.event_name == 'push'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker compose push app api proxy
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
