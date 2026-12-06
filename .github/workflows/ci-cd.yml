@@ -142,7 +142,11 @@ jobs:
         if: github.event_name == 'push'
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          docker compose push app api proxy
+          docker compose push app api-1 proxy
+          for svc in frontend api proxy; do
+            docker tag "$IMAGE_PREFIX-$svc:$IMAGE_TAG" "$IMAGE_PREFIX-$svc:latest"
+            docker push "$IMAGE_PREFIX-$svc:latest"
+          done
 
       - name: Tear down
         if: always()
