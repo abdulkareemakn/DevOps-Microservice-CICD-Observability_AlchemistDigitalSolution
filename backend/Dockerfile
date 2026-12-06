@@ -4,7 +4,7 @@ FROM ghcr.io/astral-sh/uv:python3.12-alpine AS builder
 
 WORKDIR /app
 
-ENV UV_COMPILE_BYTECODE=1 \
+ENV UV_COMPILE_BYTECODE=0 \
     UV_LINK_MODE=copy \
     UV_NO_DEV=1
 
@@ -26,6 +26,19 @@ ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1
 
 RUN addgroup -S app && adduser -S -G app -h /app app
+
+RUN rm -rf \
+    /usr/local/lib/python3.12/site-packages/pip \
+    /usr/local/lib/python3.12/site-packages/pip-*.dist-info \
+    /usr/local/lib/python3.12/ensurepip \
+    /usr/local/lib/python3.12/idlelib \
+    /usr/local/lib/python3.12/tkinter \
+    /usr/local/lib/python3.12/turtledemo \
+    /usr/local/lib/python3.12/lib2to3 \
+    /usr/local/lib/python3.12/test \
+    /usr/local/bin/pip \
+    /usr/local/bin/pip3 \
+    /usr/local/bin/pip3.12
 
 COPY --from=builder --chown=app:app /app/.venv /app/.venv
 COPY --chown=app:app main.py ./main.py
