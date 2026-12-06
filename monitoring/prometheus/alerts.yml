@@ -29,7 +29,7 @@ groups:
           description: "The 95th percentile API response time has exceeded one second for five minutes."
 
       - alert: ContainerMemoryHigh
-        expr: sum by (container_label_com_docker_compose_service) (container_memory_working_set_bytes{container_label_com_docker_compose_service=~".+", name!=""}) / sum by (container_label_com_docker_compose_service) (container_spec_memory_limit_bytes{container_label_com_docker_compose_service=~".+", name!=""}) > 0.8
+        expr: sum by (container_label_com_docker_compose_service) (container_memory_working_set_bytes{container_label_com_library_loan_stack="true", name=~".+"}) / sum by (container_label_com_docker_compose_service) (container_spec_memory_limit_bytes{container_label_com_library_loan_stack="true", name=~".+"}) > 0.8
         for: 10m
         labels:
           severity: warning

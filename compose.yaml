@@ -4,6 +4,9 @@ x-logging: &default-logging
     max-size: "10m"
     max-file: "3"
 
+x-labels: &stack-labels
+  - "com.library-loan.stack=true"
+
 x-api-common: &api-common
   build: ./backend
   image: ${IMAGE_PREFIX:-library-loan}-api:${IMAGE_TAG:-local}
@@ -20,6 +23,7 @@ x-api-common: &api-common
       condition: service_healthy
     redis:
       condition: service_healthy
+  labels: *stack-labels
   logging: *default-logging
   restart: unless-stopped
   deploy:
@@ -42,6 +46,7 @@ services:
     image: ${IMAGE_PREFIX:-library-loan}-frontend:${IMAGE_TAG:-local}
     networks:
       - frontend-net
+    labels: *stack-labels
     logging: *default-logging
     restart: unless-stopped
     deploy:
@@ -65,6 +70,7 @@ services:
       retries: 5
     networks:
       - backend-net
+    labels: *stack-labels
     logging: *default-logging
     restart: unless-stopped
     deploy:
@@ -85,6 +91,7 @@ services:
       retries: 5
     networks:
       - backend-net
+    labels: *stack-labels
     logging: *default-logging
     restart: unless-stopped
     deploy:
@@ -107,6 +114,7 @@ services:
         condition: service_healthy
     networks:
       - frontend-net
+    labels: *stack-labels
     logging: *default-logging
     restart: unless-stopped
     deploy:
@@ -138,6 +146,7 @@ services:
       retries: 5
     networks:
       - frontend-net
+    labels: *stack-labels
     logging: *default-logging
     restart: unless-stopped
     deploy:
@@ -164,6 +173,7 @@ services:
       retries: 5
     networks:
       - monitoring-net
+    labels: *stack-labels
     logging: *default-logging
     restart: unless-stopped
     deploy:
@@ -178,7 +188,6 @@ services:
     command:
       - --docker_only=true
       - --housekeeping_interval=15s
-      - --store_container_labels=false
       - --disable_metrics=disk,diskIO,tcp,udp,percpu,sched,process,hugetlb,referenced_memory,cpu_topology,resctrl
     privileged: true
     devices:
@@ -196,6 +205,7 @@ services:
       retries: 5
     networks:
       - monitoring-net
+    labels: *stack-labels
     logging: *default-logging
     restart: unless-stopped
     deploy:
@@ -219,6 +229,7 @@ services:
       retries: 5
     networks:
       - monitoring-net
+    labels: *stack-labels
     logging: *default-logging
     restart: unless-stopped
     deploy:
@@ -254,6 +265,7 @@ services:
     networks:
       - frontend-net
       - monitoring-net
+    labels: *stack-labels
     logging: *default-logging
     restart: unless-stopped
     deploy:

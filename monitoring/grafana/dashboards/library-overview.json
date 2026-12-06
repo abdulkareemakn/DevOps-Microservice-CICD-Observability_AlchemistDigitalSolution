@@ -301,7 +301,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "count(container_last_seen{name=~\".+\"})",
+          "expr": "count(container_last_seen{container_label_com_library_loan_stack=\"true\", name=~\".+\"})",
           "legendFormat": ""
         }
       ],
@@ -496,7 +496,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (name) (rate(container_cpu_usage_seconds_total{name=~\".+\"}[1m]))",
+          "expr": "sum by (name) (rate(container_cpu_usage_seconds_total{container_label_com_library_loan_stack=\"true\", name=~\".+\"}[1m]))",
           "legendFormat": "{{name}}"
         }
       ],
@@ -541,7 +541,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (name) (container_memory_working_set_bytes{name=~\".+\"})",
+          "expr": "sum by (name) (container_memory_working_set_bytes{container_label_com_library_loan_stack=\"true\", name=~\".+\"})",
           "legendFormat": "{{name}}"
         }
       ],
@@ -586,7 +586,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "time() - max by (name) (container_start_time_seconds{name=~\".+\"})",
+          "expr": "time() - max by (name) (container_start_time_seconds{container_label_com_library_loan_stack=\"true\", name=~\".+\"})",
           "legendFormat": "{{name}}",
           "instant": true,
           "format": "table"
