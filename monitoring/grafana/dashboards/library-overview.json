@@ -181,7 +181,7 @@
     },
     {
       "id": 4,
-      "title": "5xx / s",
+      "title": "Errors / s (4xx/5xx)",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
@@ -200,7 +200,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(http_requests_total{job=\"api\",status=\"5xx\"}[5m])) or vector(0)",
+          "expr": "sum(rate(http_requests_total{job=\"api\",status=~\"4xx|5xx\"}[5m])) or vector(0)",
           "legendFormat": ""
         }
       ],
