@@ -30,7 +30,9 @@ jobs:
           docker compose config --quiet
 
       - name: Validate Prometheus config
-        run: docker run --rm -v "$PWD/monitoring/prometheus:/cfg:ro" --entrypoint promtool prom/prometheus:v3.16.0 check config /cfg/prometheus.yml
+        run: |
+          docker run --rm -v "$PWD/monitoring/prometheus:/cfg:ro" --entrypoint promtool prom/prometheus:v3.16.0 check config /cfg/prometheus.yml
+          docker run --rm -v "$PWD/monitoring/prometheus:/cfg:ro" --entrypoint promtool prom/prometheus:v3.16.0 check rules /cfg/alerts.yml
 
       - name: Lint Dockerfiles
         run: |
@@ -108,6 +110,13 @@ jobs:
           curl -fsS http://localhost/api/books > /dev/null
           curl -fsS http://localhost/ | grep -q '<div id="app">'
           curl -fsSI http://localhost/ | grep -qi '^x-frame-options: DENY'
+          curl -fsSI http://localhost/ | grep -qi '^content-security-policy:'
+
+      - name: Check api load balancing
+        run: |
+          instances=$(for i in $(seq 1 8); do curl -fsS http://localhost/api/health | jq -r .instance; sleep 0.2; done | sort -u)
+          echo "$instances"
+          test "$(printf '%s\n' "$instances" | wc -l)" -ge 2
 
       - name: Check auth rate limit
         run: |
