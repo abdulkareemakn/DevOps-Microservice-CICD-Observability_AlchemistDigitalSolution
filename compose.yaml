@@ -4,33 +4,51 @@ x-logging: &default-logging
     max-size: "10m"
     max-file: "3"
 
+x-api-common: &api-common
+  build: ./backend
+  image: ${IMAGE_PREFIX:-library-loan}-api:${IMAGE_TAG:-local}
+  environment:
+    - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    - REDIS_URL=redis://redis:6379/0
+    - CACHE_TTL_SECONDS=${CACHE_TTL_SECONDS:-30}
+  networks:
+    - frontend-net
+    - backend-net
+    - monitoring-net
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  logging: *default-logging
+  restart: unless-stopped
+  deploy:
+    resources:
+      limits:
+        cpus: "0.50"
+        memory: 256M
+
 services:
+  api-1:
+    <<: *api-common
+    hostname: api-1
+
+  api-2:
+    <<: *api-common
+    hostname: api-2
+
   app:
     build: ./frontend
     image: ${IMAGE_PREFIX:-library-loan}-frontend:${IMAGE_TAG:-local}
     networks:
-      - edge
+      - frontend-net
     logging: *default-logging
     restart: unless-stopped
-
-  api:
-    build: ./backend
-    image: ${IMAGE_PREFIX:-library-loan}-api:${IMAGE_TAG:-local}
-    environment:
-      - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
-      - REDIS_URL=redis://redis:6379/0
-      - CACHE_TTL_SECONDS=${CACHE_TTL_SECONDS:-30}
-    networks:
-      - edge
-      - data
-      - monitoring
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    logging: *default-logging
-    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 64M
 
   db:
     image: postgres:18-alpine
@@ -46,9 +64,14 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - data
+      - backend-net
     logging: *default-logging
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512M
 
   redis:
     image: redis:8.12-alpine
@@ -61,9 +84,14 @@ services:
       timeout: 3s
       retries: 5
     networks:
-      - data
+      - backend-net
     logging: *default-logging
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 192M
 
   proxy:
     build: ./nginx
@@ -71,14 +99,21 @@ services:
     ports:
       - "${HTTP_BIND:-0.0.0.0}:${HTTP_PORT:-80}:8080"
     depends_on:
-      api:
+      api-1:
+        condition: service_healthy
+      api-2:
         condition: service_healthy
       app:
         condition: service_healthy
     networks:
-      - edge
+      - frontend-net
     logging: *default-logging
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 64M
 
   caddy:
     image: caddy:2.10-alpine
@@ -102,9 +137,14 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - edge
+      - frontend-net
     logging: *default-logging
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 64M
 
   prometheus:
     image: prom/prometheus:v3.16.0
@@ -115,6 +155,7 @@ services:
       - --storage.tsdb.retention.time=15d
     volumes:
       - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus-data:/prometheus
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:9090/-/healthy"]
@@ -122,9 +163,14 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - monitoring
+      - monitoring-net
     logging: *default-logging
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512M
 
   cadvisor:
     image: ghcr.io/google/cadvisor:v0.61.1
@@ -149,9 +195,37 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - monitoring
+      - monitoring-net
     logging: *default-logging
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 256M
+
+  node-exporter:
+    image: quay.io/prometheus/node-exporter:v1.9.1
+    profiles: [monitoring]
+    command:
+      - --path.rootfs=/host
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:9100/metrics"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - monitoring-net
+    logging: *default-logging
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.10"
+          memory: 64M
 
   grafana:
     image: grafana/grafana:13.3.2
@@ -177,16 +251,21 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - edge
-      - monitoring
+      - frontend-net
+      - monitoring-net
     logging: *default-logging
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512M
 
 networks:
-  edge:
-  data:
+  frontend-net:
+  backend-net:
     internal: true
-  monitoring:
+  monitoring-net:
     internal: true
 
 volumes:

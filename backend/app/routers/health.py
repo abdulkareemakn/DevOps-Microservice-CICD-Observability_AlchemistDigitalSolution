@@ -1,4 +1,5 @@
 import os
+import socket
 import time
 
 from fastapi import APIRouter, Response, status
@@ -56,6 +57,7 @@ async def health(session: SessionDep, response: Response) -> dict:
 
     return {
         "status": overall,
+        "instance": socket.gethostname(),
         "version": settings.app_version,
         "uptime_seconds": round(time.monotonic() - STARTED_AT, 1),
         "memory_rss_bytes": _memory_rss_bytes(),

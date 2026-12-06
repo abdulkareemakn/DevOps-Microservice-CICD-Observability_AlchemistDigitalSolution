@@ -39,7 +39,7 @@ main() {
 release() {
   local tag="$1" health_url="$2"
   export IMAGE_TAG="$tag"
-  docker compose pull --quiet app api proxy
+  docker compose pull --quiet app api-1 api-2 proxy
   docker compose up -d --no-build --remove-orphans --wait --wait-timeout 180 || return 1
 
   local attempt

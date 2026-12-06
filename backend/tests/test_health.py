@@ -28,6 +28,7 @@ async def test_health_reports_checks_uptime_and_memory(client):
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
+    assert body["instance"]
     assert body["checks"] == {"database": "ok", "redis": "disabled"}
     assert body["uptime_seconds"] >= 0
     assert body["memory_rss_bytes"] is None or body["memory_rss_bytes"] > 0
