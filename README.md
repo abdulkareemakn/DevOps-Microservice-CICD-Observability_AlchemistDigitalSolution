@@ -228,7 +228,7 @@ Copy `.env.example` to `.env`. It is the only file you need for Docker Compose.
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | none | Database credentials; Compose builds the API's `DATABASE_URL` from them |
 | `CACHE_TTL_SECONDS` | `30` | TTL of cached API responses |
 | `HTTP_BIND` / `HTTP_PORT` | `0.0.0.0` / `80` | Host address and port for the Nginx proxy; `127.0.0.1` / `8080` on the server behind Caddy |
-| `IMAGE_PREFIX` | `library-loan` | Image name prefix; on the server `ghcr.io/abdulkareemakn/library-loan` |
+| `IMAGE_PREFIX` | `library-loan` | Image name prefix; CI publishes `ghcr.io/abdulkareemakn/devops-microservice`; on the server set the same value |
 | `IMAGE_TAG` | `local` | Image tag; `deploy.sh` sets it to the commit SHA |
 | `COMPOSE_PROFILES` | `monitoring` | `monitoring` starts Prometheus, Grafana, cAdvisor and Node Exporter; `tls` starts Caddy. The server uses `monitoring,tls` |
 | `DOMAIN` | `localhost` | Hostname Caddy serves and requests a certificate for |
@@ -264,7 +264,7 @@ uv run pytest
 | Job | What it does | Fails on |
 | --- | ------------ | -------- |
 | **1. Lint, test & security scan** | `docker compose config`, Hadolint (3 Dockerfiles), ShellCheck, Ruff, pytest, `promtool check config`/`check rules`, `tsc`, `pnpm audit`, Trivy filesystem scan (dependencies, secrets, misconfig) | Any lint or test failure, a critical npm advisory, a fixable CRITICAL vulnerability |
-| **2. Build & push** | Builds `ghcr.io/<owner>/library-loan-{frontend,api,proxy}:<sha>`, starts the stack, smoke tests `/api/health`, `/api/books`, `/`, the security headers and the auth rate limit, checks that both API replicas answer, runs a Trivy scan on each image, then pushes the commit-SHA and `latest` tags to GHCR (on push only) | Unhealthy stack, failed smoke test, one replica answering, CRITICAL image vulnerability |
+| **2. Build & push** | Builds `ghcr.io/<owner>/devops-microservice-{frontend,api,proxy}:<sha>`, starts the stack, smoke tests `/api/health`, `/api/books`, `/`, the security headers and the auth rate limit, checks that both API replicas answer, runs a Trivy scan on each image, then pushes the commit-SHA and `latest` tags to GHCR (on push only) | Unhealthy stack, failed smoke test, one replica answering, CRITICAL image vulnerability |
 | **3. Deploy & verify** | On push to `main`, when `DEPLOY_HOST` is set: SSH to the server, check out the commit and run `scripts/deploy.sh <sha>`, which pulls the images, waits for healthy containers and polls `/api/health`. If the check fails it redeploys the previous SHA (recorded in `.deploy/current`). The job then checks the public `/api/health`. Skipped when no host is configured. | Failed deploy or health check: the job goes red and GitHub sends a failure notification |
 
 Pull requests run jobs 1–2 without pushing or deploying.
@@ -291,7 +291,7 @@ cp .env.example .env
 ```
 
 Then edit `.env`: strong `POSTGRES_PASSWORD` and `GRAFANA_ADMIN_PASSWORD`,
-`IMAGE_PREFIX=ghcr.io/abdulkareemakn/library-loan`, `COMPOSE_PROFILES=monitoring,tls`,
+`IMAGE_PREFIX=ghcr.io/abdulkareemakn/devops-microservice`, `COMPOSE_PROFILES=monitoring,tls`,
 `DOMAIN=<domain>`, `HTTP_BIND=127.0.0.1`, `HTTP_PORT=8080` and
 `GRAFANA_ROOT_URL=https://<domain>/grafana/`. Install cron (`sudo apt install cron`)
 and add the backup line from `scripts/backup.cron` with `crontab -e`.
@@ -300,7 +300,7 @@ Point the domain's A record at the server (DNS only, not proxied) and allow
 inbound TCP 80/443 in the cloud firewall.
 
 The server must be able to pull from GHCR. Either make the three
-`library-loan-*` packages public (GitHub → Packages → Package settings), or run
+`devops-microservice-*` packages public (GitHub → Packages → Package settings), or run
 `docker login ghcr.io` on the server with a `read:packages` token.
 
 Repository settings → Secrets and variables → Actions:
