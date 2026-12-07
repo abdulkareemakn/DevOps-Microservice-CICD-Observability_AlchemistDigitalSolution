@@ -151,3 +151,47 @@ jobs:
       - name: Tear down
         if: always()
         run: docker compose down -v
+
+  deploy:
+    name: Deploy & verify
+    needs: build-push
+    if: github.event_name == 'push' && vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Run deploy script
+        env:
+          HOST: ${{ vars.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+          SHA: ${{ github.sha }}
+        run: |
+          ssh -i ~/.ssh/deploy "$USER@$HOST" \
+            "cd '$DEPLOY_PATH' && git fetch origin && git checkout --force '$SHA' && ./scripts/deploy.sh '$SHA'"
+
+      - name: Verify public health endpoint
+        env:
+          URL: ${{ vars.DEPLOY_URL }}
+        run: |
+          for attempt in $(seq 1 15); do
+            if curl -fsS "$URL/api/health" | grep -q '"status":"ok"'; then
+              echo "Healthy after attempt $attempt"
+              exit 0
+            fi
+            echo "Health check $attempt/15 failed"
+            sleep 5
+          done
+          exit 1

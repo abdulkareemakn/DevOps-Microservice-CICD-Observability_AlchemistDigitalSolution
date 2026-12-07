@@ -8,7 +8,8 @@ and Node Exporter monitor it, and a cron-driven backup script snapshots its data
 
 [![CI/CD](https://github.com/abdulkareemakn/DevOps-Microservice-CICD-Observability_AlchemistDigitalSolution/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/abdulkareemakn/DevOps-Microservice-CICD-Observability_AlchemistDigitalSolution/actions/workflows/ci-cd.yml)
 
-**Live deployment:** <https://observability.abdulkareem.me> · **Grafana:** <https://observability.abdulkareem.me/grafana/>
+**Live deployment:** none currently; the stack runs locally or on any Docker host.
+The deploy job is skipped unless a `DEPLOY_HOST` repository variable is set.
 
 ## Architecture
 
@@ -264,7 +265,7 @@ uv run pytest
 | --- | ------------ | -------- |
 | **1. Lint, test & security scan** | `docker compose config`, Hadolint (3 Dockerfiles), ShellCheck, Ruff, pytest, `promtool check config`/`check rules`, `tsc`, `pnpm audit`, Trivy filesystem scan (dependencies, secrets, misconfig) | Any lint or test failure, a critical npm advisory, a fixable CRITICAL vulnerability |
 | **2. Build & push** | Builds `ghcr.io/<owner>/library-loan-{frontend,api,proxy}:<sha>`, starts the stack, smoke tests `/api/health`, `/api/books`, `/`, the security headers and the auth rate limit, checks that both API replicas answer, runs a Trivy scan on each image, then pushes the commit-SHA and `latest` tags to GHCR (on push only) | Unhealthy stack, failed smoke test, one replica answering, CRITICAL image vulnerability |
-| **3. Deploy & verify** | On push to `main`: SSH to the server, check out the commit and run `scripts/deploy.sh <sha>`, which pulls the images, waits for healthy containers and polls `/api/health`. If the check fails it redeploys the previous SHA (recorded in `.deploy/current`). The job then checks the public `/api/health` | Failed deploy or health check: the job goes red and GitHub sends a failure notification |
+| **3. Deploy & verify** | On push to `main`, when `DEPLOY_HOST` is set: SSH to the server, check out the commit and run `scripts/deploy.sh <sha>`, which pulls the images, waits for healthy containers and polls `/api/health`. If the check fails it redeploys the previous SHA (recorded in `.deploy/current`). The job then checks the public `/api/health`. Skipped when no host is configured. | Failed deploy or health check: the job goes red and GitHub sends a failure notification |
 
 Pull requests run jobs 1–2 without pushing or deploying.
 
@@ -276,8 +277,10 @@ Pull requests run jobs 1–2 without pushing or deploying.
 
 ## Cloud deployment (VPS)
 
-The live instance runs on a Debian 13 VPS (4 GB RAM) as a non-sudo `deploy`
-user in the `docker` group, with Docker Engine and the Compose plugin installed.
+The stack targets a small Debian VPS (2–4 GB RAM) with a non-sudo `deploy`
+user in the `docker` group, Docker Engine and the Compose plugin installed.
+The deploy job is skipped when `DEPLOY_HOST` is unset, so CI stays green
+without a server.
 
 One-time server setup:
 
@@ -304,7 +307,7 @@ Repository settings → Secrets and variables → Actions:
 
 | Kind | Name | Value |
 | ---- | ---- | ----- |
-| Secret | `DEPLOY_HOST` | Server IP or hostname |
+| Variable | `DEPLOY_HOST` | Server IP or hostname; when unset the deploy job is skipped |
 | Secret | `DEPLOY_USER` | SSH user |
 | Secret | `DEPLOY_SSH_KEY` | Private key whose public half is in that user's `authorized_keys` |
 | Secret | `DEPLOY_KNOWN_HOSTS` | Output of `ssh-keyscan <host>` |
